@@ -1,0 +1,2 @@
+-- LabReserva: script de criação do banco de dados
+-- Tabelas e dados de teste serão adicionados na branch feature/jdbc (J01)
