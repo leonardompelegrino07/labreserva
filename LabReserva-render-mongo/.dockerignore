@@ -1,0 +1,6 @@
+target
+.git
+telas
+postman
+*.sql
+.env

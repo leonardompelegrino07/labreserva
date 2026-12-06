@@ -1,0 +1,15 @@
+package br.edu.ifsp.labreserva.dao;
+import java.util.*; import java.time.*; import org.bson.Document; import org.bson.conversions.Bson; import br.edu.ifsp.labreserva.mongo.MongoStore.Context; import br.edu.ifsp.labreserva.model.Model.*; import static br.edu.ifsp.labreserva.mongo.MongoStore.id; import static com.mongodb.client.model.Filters.*; import static com.mongodb.client.model.Sorts.*; import static com.mongodb.client.model.Updates.*;
+public final class ReservaDAO {
+ static String hora(LocalTime h){return h.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss"));}
+ static Reserva ler(Document d){if(d==null)return null;return new Reserva(id(d,"_id"),id(d,"usuario_id"),new Pedido(id(d,"laboratorio_id"),LocalDate.parse(d.getString("data")),LocalTime.parse(d.getString("hora_inicio")),LocalTime.parse(d.getString("hora_fim")),d.getInteger("participantes"),d.getString("finalidade")),Status.valueOf(d.getString("status")),d.getString("grupo_recorrencia"));}
+ List<Reserva> buscar(Context c,Bson f){return c.find("reservas",f,ascending("data","hora_inicio")).stream().map(ReservaDAO::ler).toList();}
+ static Bson ativos(){return in("status","PENDENTE","CONFIRMADA");}
+ public Reserva porId(Context c,long id,boolean bloquear){return ler(c.first("reservas",eq("_id",id)));}
+ public List<Reserva> agenda(Context c,long lab,LocalDate de,LocalDate ate){return buscar(c,and(eq("laboratorio_id",lab),gte("data",de.toString()),lte("data",ate.toString()),ativos()));}
+ public List<Reserva> listar(Context c,Long usuario,String status,Long lab){List<Bson> f=new ArrayList<>();if(usuario!=null)f.add(eq("usuario_id",usuario));if(status!=null)f.add(eq("status",status));if(lab!=null)f.add(eq("laboratorio_id",lab));return buscar(c,f.isEmpty()?new Document():and(f));}
+ public boolean conflito(Context c,Pedido p,long ignorar,boolean apenasConfirmadas){return c.first("reservas",and(eq("laboratorio_id",p.laboratorioId()),eq("data",p.data().toString()),lt("hora_inicio",hora(p.fim())),gt("hora_fim",hora(p.inicio())),ne("_id",ignorar),apenasConfirmadas?eq("status","CONFIRMADA"):ativos()))!=null;}
+ public int futuras(Context c,long usuario,LocalDateTime agora){return (int)buscar(c,and(eq("usuario_id",usuario),ativos())).stream().filter(r->LocalDateTime.of(r.pedido().data(),r.pedido().inicio()).isAfter(agora)).count();}
+ public Reserva inserir(Context c,Reserva r){long id=c.next("reservas");var p=r.pedido();c.insert("reservas",new Document("_id",id).append("laboratorio_id",p.laboratorioId()).append("usuario_id",r.usuarioId()).append("data",p.data().toString()).append("hora_inicio",hora(p.inicio())).append("hora_fim",hora(p.fim())).append("participantes",p.participantes()).append("finalidade",p.finalidade()).append("status",r.status().name()).append("grupo_recorrencia",r.grupo()).append("criada_em",new Date()));return new Reserva(id,r.usuarioId(),p,r.status(),r.grupo());}
+ public void mudarStatus(Context c,long id,Status status){c.update("reservas",eq("_id",id),set("status",status.name()));}
+}
